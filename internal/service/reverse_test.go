@@ -2,6 +2,8 @@ package service
 
 import (
 	"context"
+	"fmt"
+	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -209,6 +211,55 @@ func TestReverse_ForgedExternalIDDoesNotBlock(t *testing.T) {
 	rev, err := Reverse(ctx, testDB, ReverseParams{TransactionID: orig.TransactionID, IdempotencyKey: "fx-rev"})
 	require.NoError(t, err)
 	assert.Equal(t, string(PostCashTransferReversal), rev.TransactionType)
+}
+
+// TestReverse_ConcurrentReversesPostOnce races two Reverse calls with
+// different idempotency keys on the same withdraw. A withdraw reversal's
+// EXTERNAL source has no funds check, so a double reversal credits the user
+// twice. Exactly one call may win; the other must get ErrAlreadyReversed.
+func TestReverse_ConcurrentReversesPostOnce(t *testing.T) {
+	truncateAll(t)
+	ctx := context.Background()
+
+	user := seedAccount(t, ctx, "cr-user@example.com", models.AccountUserCash, "USD")
+	ext := fundUserCash(t, ctx, user, "cr-ext@example.com", "cr-fund", 1000)
+
+	for i := range 25 {
+		wd, err := Post(ctx, testDB, PostParams{
+			FromAccountID: user.AccountID, ToAccountID: ext.AccountID,
+			Amount: 100, Currency: "USD", IdempotencyKey: fmt.Sprintf("cr-wd-%d", i),
+		}, PostWithdraw)
+		require.NoError(t, err)
+
+		start := make(chan struct{})
+		var errs [2]error
+		var wg sync.WaitGroup
+		for j := range errs {
+			wg.Go(func() {
+				<-start
+				_, errs[j] = Reverse(ctx, testDB, ReverseParams{
+					TransactionID:  wd.TransactionID,
+					IdempotencyKey: fmt.Sprintf("cr-rev-%d-%d", i, j),
+				})
+			})
+		}
+		close(start)
+		wg.Wait()
+
+		won := 0
+		for _, err := range errs {
+			if err == nil {
+				won++
+			} else {
+				require.ErrorIs(t, err, errx.ErrAlreadyReversed, "iteration %d", i)
+			}
+		}
+		require.Equal(t, 1, won, "iteration %d: exactly one reversal must post", i)
+
+		raw, err := repository.GetAccountBalance(ctx, testDB, user.AccountID, nil)
+		require.NoError(t, err)
+		require.Equal(t, int64(1000), availableBalance(models.AccountUserCash, raw), "iteration %d: user credited once", i)
+	}
 }
 
 // TestReverse_BypassesFrozenGuard confirms reversal posts succeed even when
