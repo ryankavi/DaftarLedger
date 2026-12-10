@@ -12,7 +12,7 @@ var (
 	ErrAccountNotOpen       = errors.New("account not open")
 	ErrAccountNotFrozen     = errors.New("account not frozen")
 	ErrBalanceNotZero       = errors.New("account balance not zero")
-	ErrInvalidAmount        = errors.New("amount must be positive")
+	ErrInvalidAmount        = errors.New("invalid amount")
 	ErrInvalidAccountType   = errors.New("invalid account type for this operation")
 	ErrIdempotencyConflict  = errors.New("idempotency_key reused for a different transaction type")
 	ErrNotReversible        = errors.New("transaction cannot be reversed")

@@ -34,6 +34,7 @@ func toHTTPStatus(err error) int {
 		errors.Is(err, errx.ErrBalanceNotZero):
 		return http.StatusConflict // 409
 	case errors.Is(err, errx.ErrInsufficientFunds),
+		errors.Is(err, errx.ErrBalanceLimitExceeded),
 		errors.Is(err, errx.ErrNotReversible),
 		errors.Is(err, errx.ErrAccountClosed),
 		errors.Is(err, errx.ErrAccountNotOpen),
