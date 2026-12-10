@@ -23,7 +23,7 @@ func TestCreateTransaction(t *testing.T) {
 	extID := "11111111-1111-1111-1111-111111111111"
 	desc := "test transaction"
 
-	txn, err := CreateTransaction(ctx, testDB, &extID, "ck-create-txn", "CASH_TRANSFER", &desc)
+	txn, err := CreateTransaction(ctx, testDB, &extID, nil, "ck-create-txn", "CASH_TRANSFER", &desc)
 	require.NoError(t, err)
 
 	assert.NotEmpty(t, txn.TransactionID, "TransactionID should be DB-generated UUID")
@@ -44,7 +44,7 @@ func TestCreateTransaction_NullableFieldsRoundTrip(t *testing.T) {
 
 	// external_id and transaction_description are both nullable. Passing nil
 	// must round-trip as nil — not an empty string, not an error.
-	txn, err := CreateTransaction(ctx, testDB, nil, "ck-nullable", "DEPOSIT", nil)
+	txn, err := CreateTransaction(ctx, testDB, nil, nil, "ck-nullable", "DEPOSIT", nil)
 	require.NoError(t, err)
 
 	assert.Nil(t, txn.ExternalID, "nil external_id should round-trip as NULL → nil")
@@ -57,10 +57,10 @@ func TestCreateTransaction_DuplicateIdempotencyKey(t *testing.T) {
 
 	// idempotency_key has UNIQUE NOT NULL. The 23505 race fallback in the
 	// service layer's Post engine depends on this constraint actually firing.
-	_, err := CreateTransaction(ctx, testDB, nil, "ck-dup", "DEPOSIT", nil)
+	_, err := CreateTransaction(ctx, testDB, nil, nil, "ck-dup", "DEPOSIT", nil)
 	require.NoError(t, err)
 
-	_, err = CreateTransaction(ctx, testDB, nil, "ck-dup", "DEPOSIT", nil)
+	_, err = CreateTransaction(ctx, testDB, nil, nil, "ck-dup", "DEPOSIT", nil)
 	require.Error(t, err, "second insert with duplicate idempotency_key should fail")
 
 	var pqErr *pq.Error
@@ -179,9 +179,9 @@ func TestGetTransactionByExternalID_MultipleMatches(t *testing.T) {
 	// returning []Transaction reflects this.
 	extID := "22222222-2222-2222-2222-222222222222"
 
-	a, err := CreateTransaction(ctx, testDB, &extID, "ck-ext-a", "DEPOSIT", nil)
+	a, err := CreateTransaction(ctx, testDB, &extID, nil, "ck-ext-a", "DEPOSIT", nil)
 	require.NoError(t, err)
-	b, err := CreateTransaction(ctx, testDB, &extID, "ck-ext-b", "DEPOSIT_REVERSAL", nil)
+	b, err := CreateTransaction(ctx, testDB, &extID, nil, "ck-ext-b", "DEPOSIT_REVERSAL", nil)
 	require.NoError(t, err)
 
 	got, err := GetTransactionByExternalID(ctx, testDB, extID)
@@ -210,8 +210,8 @@ func TestTransactionHasReversal_False(t *testing.T) {
 	ctx := context.Background()
 
 	// "Has reversal" really asks: does any other transaction carry this
-	// transaction_id as its external_id? With only the original present,
-	// the answer is false.
+	// transaction_id as its reverses_transaction_id? With only the original
+	// present, the answer is false.
 	original := seedTransaction(t, ctx, "ck-no-reversal")
 
 	hasRev, err := TransactionHasReversal(ctx, testDB, original.TransactionID)
@@ -224,11 +224,11 @@ func TestTransactionHasReversal_True(t *testing.T) {
 	ctx := context.Background()
 
 	// Reversal convention: a reversal transaction stores the ORIGINAL's
-	// transaction_id in its external_id column. So once a reversal exists,
-	// TransactionHasReversal(original) is true.
+	// transaction_id in its reverses_transaction_id column. So once a
+	// reversal exists, TransactionHasReversal(original) is true.
 	original := seedTransaction(t, ctx, "ck-original")
 
-	_, err := CreateTransaction(ctx, testDB, &original.TransactionID, "ck-reversal", "CASH_TRANSFER_REVERSAL", nil)
+	_, err := CreateTransaction(ctx, testDB, nil, &original.TransactionID, "ck-reversal", "CASH_TRANSFER_REVERSAL", nil)
 	require.NoError(t, err)
 
 	hasRev, err := TransactionHasReversal(ctx, testDB, original.TransactionID)

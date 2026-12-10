@@ -9,15 +9,15 @@ import (
 	"github.com/ryankavi/payclone/internal/models"
 )
 
-func CreateTransaction(ctx context.Context, db DBTX, externalID *string, idempotencyKey string, transactionType string, description *string) (models.Transaction, error) {
+func CreateTransaction(ctx context.Context, db DBTX, externalID *string, reversesTransactionID *string, idempotencyKey string, transactionType string, description *string) (models.Transaction, error) {
 	const q = `
-		INSERT INTO transactions (external_id, idempotency_key, transaction_type, transaction_description, transaction_status)
-		VALUES ($1, $2, $3, $4, $5)
+		INSERT INTO transactions (external_id, reverses_transaction_id, idempotency_key, transaction_type, transaction_description, transaction_status)
+		VALUES ($1, $2, $3, $4, $5, $6)
 		RETURNING transaction_id, external_id, idempotency_key, transaction_type, transaction_description, transaction_status, posted_at, created_at
 	`
 
 	var t models.Transaction
-	err := db.QueryRowContext(ctx, q, externalID, idempotencyKey, transactionType, description, models.StatusPending).Scan(
+	err := db.QueryRowContext(ctx, q, externalID, reversesTransactionID, idempotencyKey, transactionType, description, models.StatusPending).Scan(
 		&t.TransactionID,
 		&t.ExternalID,
 		&t.IdempotencyKey,
@@ -145,7 +145,7 @@ func GetTransactionByExternalID(ctx context.Context, db DBTX, externalID string)
 
 func TransactionHasReversal(ctx context.Context, db DBTX, transactionID string) (bool, error) {
 	const q = `
-		SELECT 1 FROM transactions WHERE external_id = $1 LIMIT 1
+		SELECT 1 FROM transactions WHERE reverses_transaction_id = $1
 	`
 
 	var n int

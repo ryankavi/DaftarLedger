@@ -24,7 +24,7 @@ func seedAccount(t *testing.T, ctx context.Context, email string, accountType mo
 // key. Caller passes a key unique within the test.
 func seedTransaction(t *testing.T, ctx context.Context, idemKey string) models.Transaction {
 	t.Helper()
-	txn, err := CreateTransaction(ctx, testDB, nil, idemKey, "TEST", nil)
+	txn, err := CreateTransaction(ctx, testDB, nil, nil, idemKey, "TEST", nil)
 	require.NoError(t, err)
 	return txn
 }
