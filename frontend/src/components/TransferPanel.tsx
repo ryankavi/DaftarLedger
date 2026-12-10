@@ -15,6 +15,7 @@ import AttachMoneyIcon from '@mui/icons-material/AttachMoney'
 import KeyOutlinedIcon from '@mui/icons-material/KeyOutlined'
 import AutorenewIcon from '@mui/icons-material/Autorenew'
 import { ApiError, transfer } from '../api'
+import { parseDollarsToCents } from '../money'
 import { useAuth } from '../auth/context'
 import type { TransactionResponse } from '../types'
 import LockedFilm from './LockedFilm'
@@ -55,12 +56,17 @@ export default function TransferPanel() {
   async function handleSubmit() {
     setError(null)
     setResult(null)
+    const cents = parseDollarsToCents(amount)
+    if (cents === null) {
+      setError('Enter a dollar amount like 12.34')
+      return
+    }
     setBusy(true)
     try {
       const res = await transfer({
         from_account_id: fromAccountId,
         to_account_id: toAccountId,
-        amount: Math.round(Number(amount) * 100),
+        amount: cents,
         currency,
         idempotency_key: idempotencyKey,
       })
