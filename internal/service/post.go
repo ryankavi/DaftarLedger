@@ -14,14 +14,15 @@ import (
 )
 
 type PostParams struct {
-	FromAccountID  string
-	ToAccountID    string
-	ExternalID     *string
-	Amount         int64
-	Currency       string
-	IdempotencyKey string
-	Memo           *string
-	Description    *string
+	FromAccountID         string
+	ToAccountID           string
+	ExternalID            *string
+	ReversesTransactionID *string
+	Amount                int64
+	Currency              string
+	IdempotencyKey        string
+	Memo                  *string
+	Description           *string
 }
 
 type ReverseParams struct {
@@ -109,13 +110,14 @@ func Reverse(ctx context.Context, database *sql.DB, reverseParams ReverseParams)
 	}
 
 	postParams := PostParams{
-		FromAccountID:  fromID,
-		ToAccountID:    toID,
-		ExternalID:     &txn.TransactionID,
-		Amount:         entries[0].Amount,
-		Currency:       entries[0].Currency,
-		IdempotencyKey: reverseParams.IdempotencyKey,
-		Memo:           reverseParams.Memo,
+		FromAccountID:         fromID,
+		ToAccountID:           toID,
+		ExternalID:            &txn.TransactionID,
+		ReversesTransactionID: &txn.TransactionID,
+		Amount:                entries[0].Amount,
+		Currency:              entries[0].Currency,
+		IdempotencyKey:        reverseParams.IdempotencyKey,
+		Memo:                  reverseParams.Memo,
 	}
 
 	return Post(ctx, database, postParams, inverse)
@@ -257,13 +259,16 @@ func Post(ctx context.Context, database *sql.DB, p PostParams, postType PostType
 		}
 	}
 
-	t, err := repository.CreateTransaction(ctx, tx, p.ExternalID, p.IdempotencyKey, string(postType), p.Description)
+	t, err := repository.CreateTransaction(ctx, tx, p.ExternalID, p.ReversesTransactionID, p.IdempotencyKey, string(postType), p.Description)
 	if err != nil {
 		// Catch concurrent caller with the same idempotency_key, 23505 is result of UNIQUE violation rejection
 		// Re-fetch via the live *sql.DB (this tx is going to roll back) to see new transaction
 		var pqErr *pq.Error
 		if errors.As(err, &pqErr) && pqErr.Code == "23505" {
 			existing, ferr := repository.GetTransactionByIdempotencyKey(ctx, database, p.IdempotencyKey)
+			if errors.Is(ferr, sql.ErrNoRows) && pqErr.Constraint == "transactions_reverses_transaction_id_key" {
+				return models.Transaction{}, fmt.Errorf("transaction %s: %w", *p.ReversesTransactionID, errx.ErrAlreadyReversed)
+			}
 			if ferr != nil {
 				return models.Transaction{}, fmt.Errorf("post idempotency refetch: %w", ferr)
 			}

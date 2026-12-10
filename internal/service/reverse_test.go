@@ -157,7 +157,7 @@ func TestReverse_NotPosted(t *testing.T) {
 	ctx := context.Background()
 
 	// Insert a PENDING txn directly via repo so it never flips to POSTED.
-	txn, err := repository.CreateTransaction(ctx, testDB, nil, "pending-key", string(PostCashTransfer), nil)
+	txn, err := repository.CreateTransaction(ctx, testDB, nil, nil, "pending-key", string(PostCashTransfer), nil)
 	require.NoError(t, err)
 
 	_, err = Reverse(ctx, testDB, ReverseParams{TransactionID: txn.TransactionID, IdempotencyKey: "np-rev"})
