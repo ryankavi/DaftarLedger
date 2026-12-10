@@ -45,7 +45,11 @@ export default function AccountBalancePanel() {
     setResult(null)
     setBusy(true)
     try {
-      const res = await getAccountBalance(accountId, asOf || undefined)
+      // datetime-local has no zone; new Date() reads it as browser-local time.
+      const res = await getAccountBalance(
+        accountId,
+        asOf ? new Date(asOf).toISOString() : undefined,
+      )
       setResult(res)
     } catch (err) {
       setError(
@@ -116,11 +120,13 @@ export default function AccountBalancePanel() {
           <ClearableTextField
             variant="standard"
             label="As of (optional)"
+            type="datetime-local"
             value={asOf}
             onChange={(e) => setAsOf(e.target.value)}
             fullWidth
-            helperText="RFC 3339, e.g. 2026-06-19T00:00:00Z"
+            helperText="Your local time"
             slotProps={{
+              inputLabel: { shrink: true },
               input: {
                 startAdornment: (
                   <InputAdornment position="start">
