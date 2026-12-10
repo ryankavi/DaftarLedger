@@ -92,19 +92,19 @@ export function getAccountBalance(
   asOf?: string,
 ): Promise<AccountBalanceResponse> {
   const query = asOf ? `?as_of=${encodeURIComponent(asOf)}` : ''
-  return request<AccountBalanceResponse>(`/accounts/${accountId}/balance${query}`)
+  return request<AccountBalanceResponse>(`/accounts/${encodeURIComponent(accountId)}/balance${query}`)
 }
 
 export function closeAccount(accountId: string): Promise<void> {
-  return request<void>(`/accounts/${accountId}/close`, { method: 'POST' })
+  return request<void>(`/accounts/${encodeURIComponent(accountId)}/close`, { method: 'POST' })
 }
 
 export function freezeAccount(accountId: string): Promise<void> {
-  return request<void>(`/accounts/${accountId}/freeze`, { method: 'POST' })
+  return request<void>(`/accounts/${encodeURIComponent(accountId)}/freeze`, { method: 'POST' })
 }
 
 export function reopenAccount(accountId: string): Promise<void> {
-  return request<void>(`/accounts/${accountId}/reopen`, { method: 'POST' })
+  return request<void>(`/accounts/${encodeURIComponent(accountId)}/reopen`, { method: 'POST' })
 }
 
 // ---- Transactions ----
@@ -135,7 +135,7 @@ export function reverseTransaction(
   transactionId: string,
   input: ReverseRequest,
 ): Promise<TransactionResponse> {
-  return request<TransactionResponse>(`/transactions/${transactionId}/reverse`, {
+  return request<TransactionResponse>(`/transactions/${encodeURIComponent(transactionId)}/reverse`, {
     method: 'POST',
     body: JSON.stringify(input),
   })
