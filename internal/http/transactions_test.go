@@ -113,6 +113,22 @@ func TestDeposit_NonAdminOwnsDestination(t *testing.T) {
 	require.Equal(t, http.StatusCreated, rec.Code)
 }
 
+// A deposit that would push the wallet past service.MaxBalance is a 422.
+func TestDeposit_BalanceLimitExceeded(t *testing.T) {
+	truncateAll(t)
+	srv := newTestServer(t)
+	userID, userToken := seedUser(t, srv, "u@example.com", models.RoleUser)
+	to := seedAccount(t, userID, models.AccountUserCash, "USD")
+	fund(t, to, "fund-to-limit", service.MaxBalance)
+	extOwner := createUser(t, "ext@example.com", models.RoleUser)
+	ext := seedAccount(t, extOwner, models.AccountExternal, "USD")
+
+	rec := doJSON(t, srv, "POST", "/api/transactions/deposit", userToken,
+		transactionBody(ext.AccountID, to.AccountID, 1, "USD", "idem-deposit-over-limit"))
+
+	require.Equal(t, http.StatusUnprocessableEntity, rec.Code)
+}
+
 // A non-admin cannot deposit into an account owned by someone else.
 func TestDeposit_NonAdminNotOwnerForbidden(t *testing.T) {
 	truncateAll(t)
