@@ -182,6 +182,35 @@ func TestReverse_AlreadyReversed(t *testing.T) {
 	require.ErrorIs(t, err, errx.ErrAlreadyReversed)
 }
 
+// TestReverse_ForgedExternalIDDoesNotBlock tags a user transfer with another
+// transaction's id as external_id. external_id is caller-supplied, so it must
+// not mark the tagged transaction as reversed.
+func TestReverse_ForgedExternalIDDoesNotBlock(t *testing.T) {
+	truncateAll(t)
+	ctx := context.Background()
+
+	from := seedAccount(t, ctx, "fx-from@example.com", models.AccountUserCash, "USD")
+	to := seedAccount(t, ctx, "fx-to@example.com", models.AccountUserCash, "USD")
+	fundUserCash(t, ctx, from, "fx-ext@example.com", "fx-fund", 1000)
+
+	orig, err := Post(ctx, testDB, PostParams{
+		FromAccountID: from.AccountID, ToAccountID: to.AccountID,
+		Amount: 300, Currency: "USD", IdempotencyKey: "fx-orig",
+	}, PostCashTransfer)
+	require.NoError(t, err)
+
+	_, err = Post(ctx, testDB, PostParams{
+		FromAccountID: from.AccountID, ToAccountID: to.AccountID,
+		ExternalID: &orig.TransactionID,
+		Amount:     1, Currency: "USD", IdempotencyKey: "fx-forged",
+	}, PostCashTransfer)
+	require.NoError(t, err)
+
+	rev, err := Reverse(ctx, testDB, ReverseParams{TransactionID: orig.TransactionID, IdempotencyKey: "fx-rev"})
+	require.NoError(t, err)
+	assert.Equal(t, string(PostCashTransferReversal), rev.TransactionType)
+}
+
 // TestReverse_BypassesFrozenGuard confirms reversal posts succeed even when
 // one side has been frozen after the original posted. The reversalPostTypes
 // map should skip the OPEN check.
