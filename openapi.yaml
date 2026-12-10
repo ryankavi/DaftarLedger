@@ -298,7 +298,7 @@ paths:
             text/plain:
               schema: { type: string }
         '422':
-          description: Insufficient funds, wrong account types, currency mismatch, or non-OPEN account.
+          description: Insufficient funds, wrong account types, currency mismatch, non-OPEN account, or the destination wallet would exceed the balance limit.
           content:
             text/plain:
               schema: { type: string }
@@ -337,7 +337,7 @@ paths:
             text/plain:
               schema: { type: string }
         '422':
-          description: Insufficient funds, wrong account types, currency mismatch, or non-OPEN account.
+          description: Insufficient funds, wrong account types, currency mismatch, non-OPEN account, or the destination wallet would exceed the balance limit.
           content:
             text/plain:
               schema: { type: string }
@@ -454,7 +454,7 @@ paths:
             text/plain:
               schema: { type: string }
         '422':
-          description: Insufficient funds, wrong account types, currency mismatch, or non-OPEN account.
+          description: Insufficient funds, wrong account types, currency mismatch, non-OPEN account, or the destination wallet would exceed the balance limit.
           content:
             text/plain:
               schema: { type: string }
@@ -508,7 +508,7 @@ paths:
             text/plain:
               schema: { type: string }
         '422':
-          description: Transaction is not reversible (not POSTED, or no inverse for its type).
+          description: Transaction is not reversible (not POSTED, or no inverse for its type), or the reversal would push the destination wallet past the balance limit.
           content:
             text/plain:
               schema: { type: string }
@@ -690,7 +690,8 @@ components:
           type: integer
           format: int64
           minimum: 1
-          description: Minor units. Must be positive.
+          maximum: 1000000000000
+          description: Minor units. Must be positive and at most 1000000000000, which is also the balance limit for a USER_CASH wallet.
         currency:
           $ref: '#/components/schemas/Currency'
         idempotency_key:

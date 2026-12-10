@@ -124,8 +124,8 @@ func Reverse(ctx context.Context, database *sql.DB, reverseParams ReverseParams)
 }
 
 func Post(ctx context.Context, database *sql.DB, p PostParams, postType PostType) (models.Transaction, error) {
-	if p.Amount <= 0 {
-		return models.Transaction{}, errx.ErrInvalidAmount
+	if p.Amount <= 0 || p.Amount > MaxBalance {
+		return models.Transaction{}, fmt.Errorf("amount must be between 1 and %d minor units: %w", MaxBalance, errx.ErrInvalidAmount)
 	}
 	if p.FromAccountID == p.ToAccountID {
 		return models.Transaction{}, errx.ErrSameAccount
@@ -256,6 +256,16 @@ func Post(ctx context.Context, database *sql.DB, p PostParams, postType PostType
 		}
 		if availableBalance(from.AccountType, raw) < p.Amount {
 			return models.Transaction{}, errx.ErrInsufficientFunds
+		}
+	}
+
+	if to.AccountType == models.AccountUserCash {
+		raw, err := repository.GetAccountBalance(ctx, tx, p.ToAccountID, nil)
+		if err != nil {
+			return models.Transaction{}, fmt.Errorf("get destination balance: %w", err)
+		}
+		if availableBalance(to.AccountType, raw) > MaxBalance-p.Amount {
+			return models.Transaction{}, errx.ErrBalanceLimitExceeded
 		}
 	}
 
