@@ -2,6 +2,8 @@ package service
 
 import (
 	"context"
+	"fmt"
+	"math"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -193,6 +195,72 @@ func TestPost_InsufficientFunds(t *testing.T) {
 		Amount: 500, Currency: "USD", IdempotencyKey: "if-1",
 	}, PostCashTransfer)
 	require.ErrorIs(t, err, errx.ErrInsufficientFunds)
+}
+
+func TestPost_AmountAboveMax(t *testing.T) {
+	truncateAll(t)
+	ctx := context.Background()
+
+	user := seedAccount(t, ctx, "max-user@example.com", models.AccountUserCash, "USD")
+	ext := seedAccount(t, ctx, "max-ext@example.com", models.AccountExternal, "USD")
+
+	_, err := Post(ctx, testDB, PostParams{
+		FromAccountID: ext.AccountID, ToAccountID: user.AccountID,
+		Amount: MaxBalance + 1, Currency: "USD", IdempotencyKey: "max-1",
+	}, PostDeposit)
+	require.ErrorIs(t, err, errx.ErrInvalidAmount)
+}
+
+func TestPost_BalanceLimit(t *testing.T) {
+	truncateAll(t)
+	ctx := context.Background()
+
+	user := seedAccount(t, ctx, "lim-user@example.com", models.AccountUserCash, "USD")
+	ext := fundUserCash(t, ctx, user, "lim-ext@example.com", "lim-fill", MaxBalance)
+
+	_, err := Post(ctx, testDB, PostParams{
+		FromAccountID: ext.AccountID, ToAccountID: user.AccountID,
+		Amount: 1, Currency: "USD", IdempotencyKey: "lim-over",
+	}, PostDeposit)
+	require.ErrorIs(t, err, errx.ErrBalanceLimitExceeded)
+
+	raw, err := repository.GetAccountBalance(ctx, testDB, user.AccountID, nil)
+	require.NoError(t, err)
+	assert.Equal(t, MaxBalance, availableBalance(models.AccountUserCash, raw))
+}
+
+// TestPost_OverflowCannotBrickVictim replays the BUGS.md B1 attack: deposit
+// MaxInt64 into the attacker's wallet and transfer it to the victim, twice.
+// Before the cap, the victim's summed balance overflowed int64 and every
+// balance read on it failed.
+func TestPost_OverflowCannotBrickVictim(t *testing.T) {
+	truncateAll(t)
+	ctx := context.Background()
+
+	attacker := seedAccount(t, ctx, "ovf-attacker@example.com", models.AccountUserCash, "USD")
+	victim := seedAccount(t, ctx, "ovf-victim@example.com", models.AccountUserCash, "USD")
+	ext := seedAccount(t, ctx, "ovf-ext@example.com", models.AccountExternal, "USD")
+
+	var errs []error
+	for i := range 2 {
+		_, err := Post(ctx, testDB, PostParams{
+			FromAccountID: ext.AccountID, ToAccountID: attacker.AccountID,
+			Amount: math.MaxInt64, Currency: "USD", IdempotencyKey: fmt.Sprintf("ovf-dep-%d", i),
+		}, PostDeposit)
+		errs = append(errs, err)
+		_, err = Post(ctx, testDB, PostParams{
+			FromAccountID: attacker.AccountID, ToAccountID: victim.AccountID,
+			Amount: math.MaxInt64, Currency: "USD", IdempotencyKey: fmt.Sprintf("ovf-xfer-%d", i),
+		}, PostCashTransfer)
+		errs = append(errs, err)
+	}
+
+	raw, err := repository.GetAccountBalance(ctx, testDB, victim.AccountID, nil)
+	require.NoError(t, err, "victim balance must stay readable")
+	assert.Equal(t, int64(0), availableBalance(models.AccountUserCash, raw))
+	for _, err := range errs {
+		assert.ErrorIs(t, err, errx.ErrInvalidAmount)
+	}
 }
 
 func TestPost_AccountNotOpen(t *testing.T) {
